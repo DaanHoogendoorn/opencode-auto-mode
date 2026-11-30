@@ -39,43 +39,9 @@ function truncate(value: string, max: number): string {
 // entry so its spinner time carries over.
 function Badge(props: {
   pending: () => Pending | undefined;
-  answer: (reply: "once" | "reject") => Promise<void>;
-  allowKey: string;
-  denyKey: string;
-  keymap: Pick<Context["keymap"], "layer">;
   theme: () => ResolvedTheme;
 }): JSX.Element {
   const theme = props.theme();
-
-  props.keymap.layer(() => ({
-    mode: "base",
-    commands: [
-      {
-        id: "auto-mode.allow",
-        title: "Allow pending permission",
-        group: "Auto-mode",
-        palette: true,
-        bind: props.allowKey,
-        // Only real, escalated requests can be answered — during review no
-        // server-side permission request exists yet.
-        enabled: () => props.pending()?.escalated === true,
-        run: () => {
-          void props.answer("once");
-        },
-      },
-      {
-        id: "auto-mode.deny",
-        title: "Deny pending permission",
-        group: "Auto-mode",
-        palette: true,
-        bind: props.denyKey,
-        enabled: () => props.pending()?.escalated === true,
-        run: () => {
-          void props.answer("reject");
-        },
-      },
-    ],
-  }));
 
   const thinking = createMemo(() => {
     const p = props.pending();
@@ -291,23 +257,46 @@ export default Plugin.define({
       }
     };
 
-    // Top-right overlay, above the permission dialog (which covers the bottom
-    // bar). Only visible while this TUI has a session with a pending review:
-    // spinner while reviewing, ⚠ when it needs the user.
+    // Registered once here (not inside the badge) so the commands survive the
+    // footer unmounting.
+    ctx.keymap.layer(() => ({
+      mode: "base",
+      commands: [
+        {
+          id: "auto-mode.allow",
+          title: "Allow pending permission",
+          group: "Auto-mode",
+          palette: true,
+          bind: allowKey,
+          // Only real, escalated requests can be answered — during review no
+          // server-side permission request exists yet.
+          enabled: () => mostRecent()?.escalated === true,
+          run: () => {
+            void answer("once");
+          },
+        },
+        {
+          id: "auto-mode.deny",
+          title: "Deny pending permission",
+          group: "Auto-mode",
+          palette: true,
+          bind: denyKey,
+          enabled: () => mostRecent()?.escalated === true,
+          run: () => {
+            void answer("reject");
+          },
+        },
+      ],
+    }));
+
+    // Status bar under the prompt (not an overlay, so it never covers tabs).
+    // Only visible while this TUI has a session with a pending review:
+    // spinner while reviewing, or "needs your approval" when it escalates.
     const disposeBadge = ctx.ui.slot({
-      append: "app",
+      append: "prompt.footer.status",
       render: () => (
         <Show when={mostRecent() !== undefined}>
-          <box position="absolute" top={0} right={0} zIndex={10_000}>
-            <Badge
-              pending={mostRecent}
-              answer={answer}
-              allowKey={allowKey}
-              denyKey={denyKey}
-              keymap={ctx.keymap}
-              theme={() => ctx.theme}
-            />
-          </box>
+          <Badge pending={mostRecent} theme={() => ctx.theme} />
         </Show>
       ),
     });

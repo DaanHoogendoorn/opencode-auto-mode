@@ -267,7 +267,7 @@ The same package ships a TUI plugin (`./tui` entrypoint, `src/tui.tsx`) that
 shows what auto-mode is doing while you work. The CLI loads it automatically
 from the server plugin — no separate registration needed:
 
-- A small badge in the top-right corner of the screen (above dialogs):
+- A small badge in the status bar at the bottom of the session:
   spinner + `auto-mode reviewing` while the reviewer LLM is thinking,
   spinner + `auto-mode needs your approval` when it escalates to you. The
   badge clears as soon as the permission is answered.
