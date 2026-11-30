@@ -363,22 +363,12 @@ extension (needs OpenChamber ≥ 2.8.0) that reads the feed and shows it in the
 chat's Work Status panel: each active review is a short status line (state,
 stage, elapsed time) with the command or path being reviewed in a note below it.
 A finished review stays for 30 seconds as allowed / denied / needs you /
-reviewer failed. With the section collapsed, the chat's row in the sidebar
-carries a mark instead: a robot while reviewing, a question mark when it needs
-your decision, a warning if the reviewer failed, and a cross for a denial
-(hover for the command). Allowed reviews show no mark. Rows are scoped to the project directory of the open chat.
+reviewer failed. Rows are scoped to the project directory of the open chat.
 
 Install it in OpenChamber via **Settings → Extensions**, pasting the absolute
 path of the `openchamber-extension/` folder, and approve its service. The
 server plugin must still be loaded by OpenCode as usual; the extension only
 reads the feed. Run its tests with `bun test` from the repo root.
-
-The approval dialog also asks to "Show marks in the sidebar"; decline it and
-only the status section is used. The extension runs from the folder you added,
-so it does not update with the plugin: update it with `git pull`. After editing
-anything under `openchamber-extension/service/`, run `bun run build` inside
-`openchamber-extension/` to refresh the bundled `service/main.js` that
-OpenChamber executes (a test fails if the bundle is stale).
 
 ## Files
 
