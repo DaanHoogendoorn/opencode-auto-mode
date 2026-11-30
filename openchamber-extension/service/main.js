@@ -1,5 +1,7 @@
 // service/entry.js
+import * as fs2 from "node:fs";
 import http from "node:http";
+import * as path from "node:path";
 // node_modules/@openchamber/sdk/dist/scrollbar-style.js
 var GUEST_SCROLLING_ATTRIBUTE = "data-oc-scrolling";
 var GUEST_SCROLLBAR_CSS = `
@@ -326,6 +328,12 @@ var MARKS = {
   reviewing: { rank: 3, icon: "robot-2", tone: "info", prefix: "Reviewing" },
   deny: { rank: 2, icon: "close-circle", tone: "error", prefix: "Denied" }
 };
+function errorText(err) {
+  if (!(err instanceof Error))
+    return String(err);
+  const { code, status } = err;
+  return code === undefined ? err.message : `${err.message} [${String(code)}${status ? ` ${String(status)}` : ""}]`;
+}
 var truncate2 = (value, max) => value.length > max ? `${value.slice(0, max - 1)}…` : value;
 function describe2(review, home) {
   const spec = MARKS[review.phase];
@@ -367,8 +375,9 @@ function createMarkSync(host, { home = homedir2(), log = () => {} } = {}) {
         try {
           await host.setMark({ sessionId }, mark);
           applied.set(sessionId, key);
+          log(`mark set for ${sessionId}: ${mark.icon} (${mark.tone})`);
         } catch (err) {
-          log(`setMark failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`);
+          log(`setMark failed for ${sessionId}: ${errorText(err)}`);
         }
       }
       for (const sessionId of [...applied.keys()]) {
@@ -377,8 +386,9 @@ function createMarkSync(host, { home = homedir2(), log = () => {} } = {}) {
         try {
           await host.setMark({ sessionId }, null);
           applied.delete(sessionId);
+          log(`mark cleared for ${sessionId}`);
         } catch (err) {
-          log(`clearing mark failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`);
+          log(`clearing mark failed for ${sessionId}: ${errorText(err)}`);
         }
       }
     } finally {
@@ -417,6 +427,14 @@ function createHandler({ token, file = activityFilePath(), now = Date.now } = {}
 }
 
 // service/entry.js
+var LOG_FILE = process.env.OPENCODE_AUTO_MODE_EXTENSION_LOG || "/tmp/opencode-auto-mode/extension.log";
+function log(message) {
+  try {
+    fs2.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
+    fs2.appendFileSync(LOG_FILE, `${new Date().toISOString()} ${message}
+`);
+  } catch {}
+}
 var port = Number(process.env.OPENCHAMBER_SERVICE_PORT);
 var token = process.env.OPENCHAMBER_SERVICE_TOKEN ?? "";
 if (!port || !token) {
@@ -424,9 +442,10 @@ if (!port || !token) {
   process.exit(1);
 }
 http.createServer(createHandler({ token })).listen(port, "127.0.0.1");
+log(`service started on ${port}`);
 try {
   const host = createServiceHost({ env: process.env });
-  startMarkLoop({ host, read: () => readActivityFile(), log: (message) => console.error(message) });
+  startMarkLoop({ host, read: () => readActivityFile(), log });
 } catch (err) {
-  console.error(`marks unavailable: ${err instanceof Error ? err.message : String(err)}`);
+  log(`marks unavailable: ${err instanceof Error ? err.message : String(err)}`);
 }

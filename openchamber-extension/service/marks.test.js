@@ -176,6 +176,24 @@ describe("createMarkSync", () => {
     assert.equal(host.calls.length, 1);
   });
 
+  it("logs successful sets and clears, and the host's error code on a refusal", async () => {
+    const logs = [];
+    const host = fakeHost();
+    const sync = createMarkSync(host, { ...options, log: (m) => logs.push(m) });
+    await sync(feed(review()), NOW);
+    await sync(undefined, NOW);
+    assert.deepEqual(logs, ["mark set for ses_1: robot-2 (info)", "mark cleared for ses_1"]);
+
+    const refusing = {
+      setMark: async () => {
+        throw Object.assign(new Error("Marks are not approved."), { code: "FORBIDDEN", status: 403 });
+      },
+    };
+    const refusedLogs = [];
+    await createMarkSync(refusing, { ...options, log: (m) => refusedLogs.push(m) })(feed(review()), NOW);
+    assert.equal(refusedLogs[0], "setMark failed for ses_1: Marks are not approved. [FORBIDDEN 403]");
+  });
+
   it("retries a failed clear instead of forgetting the mark", async () => {
     const host = fakeHost();
     const sync = createMarkSync(host, options);
