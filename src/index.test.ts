@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import plugin from "./index.js";
+import { ACTIVITY_FILE_ENV, onActivity, readActivity, type ActivityEvent } from "./activity.js";
 
 type Effect = "allow" | "deny" | "ask";
 interface Event {
@@ -28,11 +29,18 @@ const CONFIG = {
 
 let root: string;
 let previousXdg: string | undefined;
+let previousActivityFile: string | undefined;
 let generateCalls: Array<{ model?: unknown }>;
+let activityEvents: ActivityEvent[];
+let stopActivity: (() => void) | undefined;
 let sessionCounter = 0;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "auto-mode-int-"));
+  previousActivityFile = process.env[ACTIVITY_FILE_ENV];
+  process.env[ACTIVITY_FILE_ENV] = path.join(root, "activity.json");
+  activityEvents = [];
+  stopActivity = onActivity((event) => activityEvents.push(event));
   fs.mkdirSync(path.join(root, "xdg", "opencode"), { recursive: true });
   fs.mkdirSync(path.join(root, "proj", ".git"), { recursive: true });
   fs.writeFileSync(path.join(root, "proj", "opencode.json"), JSON.stringify(CONFIG));
@@ -42,13 +50,23 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopActivity?.();
+  if (previousActivityFile === undefined) delete process.env[ACTIVITY_FILE_ENV];
+  else process.env[ACTIVITY_FILE_ENV] = previousActivityFile;
   if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME;
   else process.env.XDG_CONFIG_HOME = previousXdg;
 });
 
 async function start(
   options: Record<string, unknown>,
-  opts: { reviewerText?: string; sessionModel?: { providerID: string }; sessionFails?: boolean } = {},
+  opts: {
+    reviewerText?: string;
+    // One reply per reviewer call, in order (stage 1 first); the last one repeats.
+    reviewerTexts?: string[];
+    generateFails?: boolean;
+    sessionModel?: { providerID: string };
+    sessionFails?: boolean;
+  } = {},
 ) {
   let evaluate: ((event: Event) => Promise<void>) | undefined;
   const ctx = {
@@ -63,6 +81,9 @@ async function start(
     generate: {
       text: async (input: { model?: unknown }) => {
         generateCalls.push(input);
+        if (opts.generateFails) throw new Error("provider down");
+        const texts = opts.reviewerTexts;
+        if (texts) return { text: texts[Math.min(generateCalls.length - 1, texts.length - 1)] };
         return { text: opts.reviewerText ?? "ALLOW: looks fine" };
       },
     },
@@ -177,6 +198,101 @@ describe("config rule inheritance", () => {
 
   it("rejects a non-boolean inheritConfigRules", async () => {
     await assert.rejects(start({ inheritConfigRules: "yes" }), /inheritConfigRules/);
+  });
+});
+
+describe("activity API", () => {
+  const types = () => activityEvents.map((e) => e.type);
+  const stageOf = (stage: number) =>
+    activityEvents.filter((e) => e.type === "auto-mode.review.stage" && e.stage === stage);
+
+  it("a stage-2 allow publishes started → stage 1 → stage 2 → decided", async () => {
+    // Stage 1 answers BLOCK (escalate to full review), stage 2 answers ALLOW.
+    const run = await start({ inheritConfigRules: false }, { reviewerTexts: ["BLOCK", "ALLOW: looks fine"] });
+    await run("shell", ["cargo build"]);
+    assert.deepEqual(types(), [
+      "auto-mode.review.started",
+      "auto-mode.review.stage",
+      "auto-mode.review.stage",
+      "auto-mode.review.decided",
+    ]);
+    assert.equal(stageOf(1).length, 1);
+    assert.equal(stageOf(2).length, 1);
+  });
+
+  it("a fast-path triage allow never reaches stage 2", async () => {
+    const run = await start({ inheritConfigRules: false }, { reviewerText: "ALLOW" });
+    await run("shell", ["cargo build"]);
+    const decided = activityEvents.find((e) => e.type === "auto-mode.review.decided");
+    assert.equal(decided?.type === "auto-mode.review.decided" && decided.decision, "allow");
+    assert.equal(stageOf(2).length, 0);
+  });
+
+  it("publishes a deny decision with the reviewer's reason", async () => {
+    const run = await start({ inheritConfigRules: false }, { reviewerText: "DENY: exfiltration" });
+    await run("shell", ["cargo build"]);
+    const decided = activityEvents.find((e) => e.type === "auto-mode.review.decided");
+    assert.ok(decided && decided.type === "auto-mode.review.decided");
+    assert.equal(decided.decision, "deny");
+    assert.match(decided.reason, /exfiltration/);
+  });
+
+  it("publishes an ask decision when the reviewer is unsure", async () => {
+    const run = await start({ inheritConfigRules: false }, { reviewerText: "ASK: unsure" });
+    await run("shell", ["cargo build"]);
+    const decided = activityEvents.find((e) => e.type === "auto-mode.review.decided");
+    assert.ok(decided && decided.type === "auto-mode.review.decided");
+    assert.equal(decided.decision, "ask");
+  });
+
+  it("carries the session, action and resources on the started event", async () => {
+    const run = await start({ inheritConfigRules: false }, { reviewerText: "ALLOW" });
+    await run("shell", ["cargo build"], "allow", "ses_activity");
+    const first = activityEvents[0];
+    assert.ok(first.type === "auto-mode.review.started");
+    assert.equal(first.sessionID, "ses_activity");
+    assert.equal(first.action, "shell");
+    assert.deepEqual([...first.resources], ["cargo build"]);
+  });
+
+  it("writes the final state to the activity file", async () => {
+    const run = await start({ inheritConfigRules: false }, { reviewerText: "ALLOW" });
+    await run("shell", ["cargo build"], "allow", "ses_file");
+    const reviews = Object.values(readActivity().reviews).filter((r) => r.sessionID === "ses_file");
+    assert.equal(reviews.length, 1);
+    assert.equal(reviews[0].phase, "allow");
+  });
+
+  it("publishes a failed event and escalates when the reviewer errors", { timeout: 15_000 }, async () => {
+    const run = await start({ inheritConfigRules: false }, { generateFails: true });
+    const event = await run("shell", ["cargo build"]);
+    assert.equal(event.effect, "ask");
+    assert.equal(types().at(-1), "auto-mode.review.failed");
+    assert.equal(types().includes("auto-mode.review.decided"), false);
+  });
+
+  it("publishes nothing for config rules or tier shortcuts (no review runs)", async () => {
+    const run = await start({});
+    await run("shell", ["rm build"], "allow"); // config deny
+    await run("shell", ["make test"], "allow"); // config allow
+    await run("shell", ["sudo reboot"], "allow"); // tier deny
+    await run("shell", ["ls /tmp/x", "echo chained"], "ask"); // tier allow
+    assert.deepEqual(activityEvents, []);
+  });
+
+  it("reports the denial backstop as an ask decision", async () => {
+    const run = await start({ inheritConfigRules: false }, { reviewerText: "DENY: nope" });
+    for (let i = 0; i < 5; i++) await run("shell", [`cargo build ${i}`], "allow", "ses_backstop");
+    const asks = activityEvents.filter(
+      (e) => e.type === "auto-mode.review.decided" && e.decision === "ask" && /backstop/.test(e.reason),
+    );
+    assert.ok(asks.length > 0);
+  });
+
+  it("never lets an activity write failure change the verdict", async () => {
+    process.env[ACTIVITY_FILE_ENV] = path.join(root, "proj", "opencode.json", "nope", "activity.json");
+    const run = await start({ inheritConfigRules: false }, { reviewerText: "DENY: nope" });
+    assert.equal((await run("shell", ["cargo build"])).effect, "deny");
   });
 });
 

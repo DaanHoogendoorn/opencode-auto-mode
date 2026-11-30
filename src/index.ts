@@ -2,6 +2,7 @@ import { Plugin } from "@opencode/plugin";
 import { createLogger } from "./logger.js";
 import { classify } from "./tiers.js";
 import { recordDecision } from "./state.js";
+import { publishActivity } from "./activity.js";
 import { defaultPolicy, type PolicyOptions, type ReviewPolicy } from "./policy.js";
 import {
   configDecision,
@@ -278,6 +279,13 @@ async function reviewWithLLM(
     action: event.action,
     resources: [...event.resources],
   });
+  publishActivity({
+    type: "auto-mode.review.started",
+    reviewID,
+    sessionID: event.sessionID,
+    action: event.action,
+    resources: event.resources,
+  });
 
   let transcript: string | undefined;
   try {
@@ -300,6 +308,7 @@ async function reviewWithLLM(
   const reviewerModel = selectReviewerModel(deps.reviewerModel, mainProvider);
   log.logJSON("reviewer model", { mainProvider, reviewerModel });
 
+  publishActivity({ type: "auto-mode.review.stage", reviewID, stage: 1 });
   const stage1 = await attemptReview(ctx, buildStage1Prompt(req, deps.policy), reviewerModel, log);
   if (!stage1) return escalate(event, reviewID, "auto-mode reviewer failed — please decide yourself", log);
 
@@ -309,10 +318,12 @@ async function reviewWithLLM(
     event.effect = "allow";
     event.message = "auto-approved: fast-path triage passed";
     recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "allow", reason: event.message, at: Date.now() });
+    publishActivity({ type: "auto-mode.review.decided", reviewID, decision: "allow", reason: event.message });
     noteApproval(event.sessionID);
     return;
   }
 
+  publishActivity({ type: "auto-mode.review.stage", reviewID, stage: 2 });
   const result = await attemptReview(ctx, buildStage2Prompt(req, deps.policy), reviewerModel, log);
   if (!result) return escalate(event, reviewID, "auto-mode reviewer failed — please decide yourself", log);
 
@@ -322,6 +333,7 @@ async function reviewWithLLM(
   log.log(`decision: ${decision} — ${reason}`);
 
   recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision, reason, at: Date.now() });
+  publishActivity({ type: "auto-mode.review.decided", reviewID, decision, reason });
 
   if (decision === "allow") {
     event.effect = "allow";
@@ -336,6 +348,7 @@ async function reviewWithLLM(
       event.effect = "ask";
       event.message = backstop;
       recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "ask", reason: backstop, at: Date.now() });
+      publishActivity({ type: "auto-mode.review.decided", reviewID, decision: "ask", reason: backstop });
       return;
     }
     deny(event, reason, log);
@@ -393,6 +406,7 @@ function escalate(
 ): void {
   log.log(`escalating to user: ${failReason}`);
   recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "ask", reason: failReason, at: Date.now() });
+  publishActivity({ type: "auto-mode.review.failed", reviewID, reason: failReason });
   noteApproval(event.sessionID);
   event.effect = "ask";
   event.message = failReason;
