@@ -370,6 +370,9 @@ path of the `openchamber-extension/` folder, and approve its service. The
 server plugin must still be loaded by OpenCode as usual; the extension only
 reads the feed. Run its tests with `bun test` from the repo root.
 
+The extension runs from the folder you added, so it does not update with the
+plugin: update it with `git pull`.
+
 ## Files
 
 | File | Purpose |
