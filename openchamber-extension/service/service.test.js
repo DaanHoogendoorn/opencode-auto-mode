@@ -85,13 +85,13 @@ describe("contract with the plugin's activity feed", () => {
 
     let body = await (await get("/status?directory=/work/a")).json();
     guestStatusViewSchema.parse(body);
-    assert.equal(body.rows[0].badge.label, "reviewing");
-    assert.match(body.rows[0].value, /stage 1/);
+    assert.match(body.rows[0].value, /^reviewing · stage 1/);
+    assert.equal(body.rows[1].text, "cargo build");
 
     publishActivity({ type: "auto-mode.review.decided", reviewID: "r1", decision: "deny", reason: "exfiltration" }, file);
     body = await (await get("/status?directory=/work/a")).json();
     guestStatusViewSchema.parse(body);
-    assert.equal(body.rows[0].badge.label, "denied");
+    assert.match(body.rows[0].value, /^denied/);
     assert.equal(body.rows[0].tooltip, "exfiltration");
 
     body = await (await get("/status?directory=/work/other")).json();

@@ -360,9 +360,10 @@ changes a permission verdict.
 
 `openchamber-extension/` is an [OpenChamber](https://github.com/openchamber/openchamber)
 extension (needs OpenChamber ≥ 2.8.0) that reads the feed and shows it in the
-chat's Work Status panel: one row per active review with its stage and elapsed
-time, then the outcome (allowed / denied / needs you / reviewer failed) for 30
-seconds. Rows are scoped to the project directory of the open chat.
+chat's Work Status panel: each active review is a short status line (state,
+stage, elapsed time) with the command or path being reviewed in a note below it.
+A finished review stays for 30 seconds as allowed / denied / needs you /
+reviewer failed. Rows are scoped to the project directory of the open chat.
 
 Install it in OpenChamber via **Settings → Extensions**, pasting the absolute
 path of the `openchamber-extension/` folder, and approve its service. The
