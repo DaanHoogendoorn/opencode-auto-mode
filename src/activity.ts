@@ -21,6 +21,9 @@ export type ReviewDecision = "allow" | "deny" | "ask";
 export interface ReviewActivity {
   reviewID: string;
   sessionID: string;
+  // Project directory of the session, when known. Lets consumers that only know
+  // a directory (not a session) scope what they show.
+  directory?: string;
   phase: ReviewPhase;
   // 0 = not started yet, 1 = fast-path triage, 2 = full review
   stage: 0 | 1 | 2;
@@ -42,6 +45,7 @@ export type ActivityEvent =
       type: "auto-mode.review.started";
       reviewID: string;
       sessionID: string;
+      directory?: string;
       action: string;
       resources: readonly string[];
     }
@@ -99,6 +103,7 @@ export function applyEvent(
     reviews[event.reviewID] = {
       reviewID: event.reviewID,
       sessionID: event.sessionID,
+      ...(event.directory ? { directory: event.directory } : {}),
       phase: "reviewing",
       stage: 0,
       action: event.action,

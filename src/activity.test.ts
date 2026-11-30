@@ -54,6 +54,16 @@ describe("applyEvent", () => {
     assert.equal(next.version, ACTIVITY_VERSION);
   });
 
+  it("stores the directory when given and omits the key otherwise", () => {
+    const withDir = applyEvent(
+      empty,
+      { ...(started() as Extract<ActivityEvent, { type: "auto-mode.review.started" }>), directory: "/work/proj" },
+      1_000,
+    );
+    assert.equal(withDir.reviews.r1.directory, "/work/proj");
+    assert.equal("directory" in applyEvent(empty, started(), 1_000).reviews.r1, false);
+  });
+
   it("tracks stages and keeps the original start time", () => {
     let state = applyEvent(empty, started(), 1_000);
     state = applyEvent(state, { type: "auto-mode.review.stage", reviewID: "r1", stage: 1 }, 1_500);

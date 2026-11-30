@@ -289,6 +289,7 @@ async function reviewWithLLM(
     type: "auto-mode.review.started",
     reviewID,
     sessionID: event.sessionID,
+    directory: projectDir,
     action: event.action,
     resources: event.resources,
   });
