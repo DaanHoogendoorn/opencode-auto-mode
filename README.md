@@ -321,10 +321,61 @@ For local development, point the package field at the local checkout:
 - **`keybinds.allow` / `keybinds.deny`** — keybindings for the manual
   allow/deny commands (defaults: `ctrl+alt+a` / `ctrl+alt+d`).
 
+## Activity feed and OpenChamber
+
+Every LLM review publishes its progress to a versioned JSON feed at
+`/tmp/opencode-auto-mode/activity.json` (override with
+`OPENCODE_AUTO_MODE_ACTIVITY_FILE`). Reviews that never reach the LLM (config
+rules, built-in tiers) publish nothing. The feed is the public API for anything
+that wants to show what the reviewer is doing; everything in it is namespaced
+`auto-mode` so it never collides with other tools.
+
+```jsonc
+{
+  "version": 1,
+  "updatedAt": 1764500000000,
+  "reviews": {
+    "review-1764500000000-0": {
+      "reviewID": "review-1764500000000-0",
+      "sessionID": "ses_…",
+      "directory": "/path/to/project",   // omitted when unknown
+      "phase": "reviewing",              // reviewing | allow | deny | ask | failed
+      "stage": 1,                        // 0 = starting, 1 = triage, 2 = full review
+      "action": "shell",
+      "resources": ["cargo build"],
+      "reason": "",
+      "startedAt": 1764500000000,
+      "updatedAt": 1764500001000
+    }
+  }
+}
+```
+
+Events (`auto-mode.review.started` / `.stage` / `.decided` / `.failed`) can also
+be consumed in-process with `onActivity()` from `src/activity.ts`. Entries are
+pruned after 10 minutes, writes are atomic, and a publishing failure never
+changes a permission verdict.
+
+### OpenChamber extension
+
+`openchamber-extension/` is an [OpenChamber](https://github.com/openchamber/openchamber)
+extension (needs OpenChamber ≥ 2.8.0) that reads the feed and shows it in the
+chat's Work Status panel: each active review is a short status line (state,
+stage, elapsed time) with the command or path being reviewed in a note below it.
+A finished review stays for 30 seconds as allowed / denied / needs you /
+reviewer failed. Rows are scoped to the project directory of the open chat.
+
+Install it in OpenChamber via **Settings → Extensions**, pasting the absolute
+path of the `openchamber-extension/` folder, and approve its service. The
+server plugin must still be loaded by OpenCode as usual; the extension only
+reads the feed. Run its tests with `bun test` from the repo root.
+
 ## Files
 
 | File | Purpose |
 |------|---------|
+| `src/activity.ts` | Versioned activity feed (`activity.json`) + in-process listeners — the channel behind the OpenChamber extension |
+| `openchamber-extension/` | OpenChamber extension: a small service that turns the activity feed into a Work Status section |
 | `src/index.ts` | Server plugin: registers `permission.evaluate` + `tool.execute.after` (injection screen) hooks, fetches transcript/project context, runs two-stage LLM review with denial backstop |
 | `src/tui.tsx` | TUI plugin: shows review-in-progress / needs-approval status in a top-right badge, plus manual allow/deny commands and keybindings |
 | `src/config-rules.ts` | Reads opencode.json permission rules (v1 map + v2 array) and resolves the config verdict (deny / ask / allow) for a request |
