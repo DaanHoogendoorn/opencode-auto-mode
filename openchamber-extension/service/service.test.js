@@ -6,7 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { guestStatusViewSchema } from "@openchamber/sdk/schemas";
 import { DEFAULT_ACTIVITY_FILE, readActivityFile } from "./activity-file.js";
-import { createHandler } from "./main.js";
+import { createHandler } from "./server.js";
 // Contract tests run the real producer against this consumer, so a schema
 // change in the plugin cannot silently break the extension.
 import { DEFAULT_ACTIVITY_FILE as PRODUCER_DEFAULT, publishActivity } from "../../src/activity.ts";

@@ -5,25 +5,32 @@
   "type": "module",
   "description": "OpenChamber extension that shows live opencode-auto-mode reviewer activity in the chat Work Status panel.",
   "scripts": {
+    "build": "openchamber-guest-bundle --node service/entry.js service/main.js",
     "test": "bun test"
   },
   "openchamber": {
     "apiVersion": 1,
-    "engines": { "openchamber": ">=2.8.0" },
+    "engines": {
+      "openchamber": ">=2.8.0"
+    },
     "id": "auto-mode-status",
     "name": "Auto Mode",
     "icon": "robot-2",
     "contributes": {
       "statusSection": {
         "title": "Auto mode reviewer",
-        "source": { "path": "/status", "interval": 2000 },
+        "source": {
+          "path": "/status",
+          "interval": 2000
+        },
         "defaultExpanded": true
       },
       "service": {
         "entry": "service/main.js",
         "runtime": "host",
         "keepRunning": true
-      }
+      },
+      "marks": true
     }
   },
   "devDependencies": {

@@ -37,7 +37,7 @@ function rowID(prefix, reviewID) {
   return `${prefix}-${tail.replace(/^-+/, "") || "x"}`;
 }
 
-function isActive(review, now) {
+export function isActive(review, now) {
   if (!review || typeof review !== "object") return false;
   const age = now - (typeof review.updatedAt === "number" ? review.updatedAt : 0);
   if (review.phase === "reviewing") return age < REVIEWING_STALE_MS;
@@ -58,7 +58,7 @@ function duration(review, now) {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
-function shortenHome(text, home) {
+export function shortenHome(text, home) {
   if (!home || home === "/") return text;
   return text.split(home).join("~");
 }
