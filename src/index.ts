@@ -268,6 +268,11 @@ async function reviewWithLLM(
 ): Promise<void> {
   log.log("reviewing...");
 
+  // The host already allows this (e.g. the user picked "always allow" earlier
+  // in the session). An ASK from us must not downgrade that, or the user is
+  // re-prompted every time; a DENY still blocks.
+  const hostAllowed = event.effect === "allow";
+
   const reviewID = `review-${Date.now()}-${reviewCounter++}`;
   recordDecision({
     requestID: reviewID,
@@ -301,7 +306,7 @@ async function reviewWithLLM(
   log.logJSON("reviewer model", { mainProvider, reviewerModel });
 
   const stage1 = await attemptReview(ctx, buildStage1Prompt(req, deps.policy), reviewerModel, log);
-  if (!stage1) return escalate(event, reviewID, "auto-mode reviewer failed — please decide yourself", log);
+  if (!stage1) return escalate(event, reviewID, "auto-mode reviewer failed — please decide yourself", log, hostAllowed);
 
   const triage = parseStage1(stage1.text);
   log.logJSON("stage1 triage", { triage, text: stage1.text.slice(0, 80) });
@@ -314,7 +319,7 @@ async function reviewWithLLM(
   }
 
   const result = await attemptReview(ctx, buildStage2Prompt(req, deps.policy), reviewerModel, log);
-  if (!result) return escalate(event, reviewID, "auto-mode reviewer failed — please decide yourself", log);
+  if (!result) return escalate(event, reviewID, "auto-mode reviewer failed — please decide yourself", log, hostAllowed);
 
   log.logJSON("reviewer response", result);
 
@@ -332,6 +337,10 @@ async function reviewWithLLM(
 
   if (decision === "deny") {
     const backstop = denialBackstop(event.sessionID);
+    if (backstop && hostAllowed) {
+      recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "allow", reason: "kept host approval", at: Date.now() });
+      return;
+    }
     if (backstop) {
       event.effect = "ask";
       event.message = backstop;
@@ -343,6 +352,10 @@ async function reviewWithLLM(
   }
 
   noteApproval(event.sessionID);
+  if (hostAllowed) {
+    recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "allow", reason: "kept host approval", at: Date.now() });
+    return;
+  }
   event.effect = "ask";
   event.message = reason;
 }
@@ -390,10 +403,16 @@ function escalate(
   reviewID: string,
   failReason: string,
   log: ReturnType<typeof createLogger>,
+  hostAllowed = false,
 ): void {
+  noteApproval(event.sessionID);
+  if (hostAllowed) {
+    log.log(`reviewer failed but host already allows — keeping approval: ${failReason}`);
+    recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "allow", reason: "kept host approval", at: Date.now() });
+    return;
+  }
   log.log(`escalating to user: ${failReason}`);
   recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "ask", reason: failReason, at: Date.now() });
-  noteApproval(event.sessionID);
   event.effect = "ask";
   event.message = failReason;
 }

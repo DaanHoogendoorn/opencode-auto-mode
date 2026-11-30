@@ -146,6 +146,30 @@ describe("config rule inheritance", () => {
     assert.ok(generateCalls.length > 0);
   });
 
+  it("a reviewer ASK does not downgrade a host allow (always-allow stays remembered)", async () => {
+    const run = await start({}, { reviewerText: "ASK: unsure" });
+    const event = await run("shell", ["cargo build"], "allow");
+    assert.equal(event.effect, "allow");
+  });
+
+  it("a reviewer BLOCK stage-1 plus ASK stage-2 keeps a host allow", async () => {
+    const run = await start({}, { reviewerText: "BLOCK" });
+    const event = await run("shell", ["cargo build"], "allow");
+    assert.notEqual(event.effect, "deny");
+  });
+
+  it("a reviewer DENY still blocks despite a host allow", async () => {
+    const run = await start({}, { reviewerText: "DENY: dangerous" });
+    const event = await run("shell", ["cargo build"], "allow");
+    assert.equal(event.effect, "deny");
+  });
+
+  it("a reviewer ASK still prompts when the host asks", async () => {
+    const run = await start({}, { reviewerText: "ASK: unsure" });
+    const event = await run("shell", ["cargo build"], "ask");
+    assert.equal(event.effect, "ask");
+  });
+
   it("inheritConfigRules:false restores the previous behaviour", async () => {
     const run = await start({ inheritConfigRules: false }, { reviewerText: "ALLOW: ok" });
     // config deny/ask/allow are all ignored by the plugin
