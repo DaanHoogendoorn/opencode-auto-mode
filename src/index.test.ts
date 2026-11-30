@@ -253,6 +253,7 @@ describe("activity API", () => {
     assert.equal(first.sessionID, "ses_activity");
     assert.equal(first.action, "shell");
     assert.deepEqual([...first.resources], ["cargo build"]);
+    assert.equal(first.directory, path.join(root, "proj"));
   });
 
   it("writes the final state to the activity file", async () => {
