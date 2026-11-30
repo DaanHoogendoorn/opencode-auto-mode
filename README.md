@@ -5,17 +5,37 @@ An OpenCode v2 server plugin that mimics
 a cheap LLM reviews each permission request and auto-**approves**,
 auto-**denies**, or **falls back to the user** when uncertain.
 
+> **This is a fork** of [mellena1/opencode-auto-mode](https://github.com/mellena1/opencode-auto-mode).
+> It is not published to npm, so install it from Git (below). Additions over
+> upstream: `inheritConfigRules`, per-provider reviewer model, per-sub-command
+> classification of split shell calls, and the auto-mode badge in the prompt
+> footer.
+
+## Install
+
+```sh
+opencode plugin add 'github:DaanHoogendoorn/opencode-auto-mode#main'
+```
+
+This adds the plugin to your global config. Because it tracks the `main`
+branch, OpenCode checks for updates on startup and every 24 hours. Update
+immediately with `opencode plugin update`. Pin a tag or full commit hash
+instead of `#main` to stop it from moving. SSH also works:
+`git+ssh://git@github.com/DaanHoogendoorn/opencode-auto-mode.git#main`.
+
+Then continue with Setup to set the reviewer model.
+
 ## Setup
 
-1. Add the published package to your global config
-   (`~/.config/opencode/opencode.jsonc`):
+1. The install command writes a bare string entry. Turn it into the object
+   form to set options (`~/.config/opencode/opencode.jsonc`):
 
    ```jsonc
    {
      "$schema": "https://opencode.ai/config.json",
      "plugins": [
        {
-         "package": "@mellena1/opencode-auto-mode",
+         "package": "github:DaanHoogendoorn/opencode-auto-mode#main",
          "options": {
            "model": { "id": "<cheap-model-id>", "providerID": "<your-provider>" }
          }
@@ -57,7 +77,7 @@ no separate registration needed.
 
 ```jsonc
 {
-  "package": "@mellena1/opencode-auto-mode",
+  "package": "github:DaanHoogendoorn/opencode-auto-mode#main",
   "options": {
     "model": { "id": "<cheap-model-id>", "providerID": "<your-provider>" },
     "review": "all",
@@ -283,7 +303,7 @@ so the badge stays active locally:
 // ~/.config/opencode/cli.json
 {
   "plugins": [
-    { "package": "@mellena1/opencode-auto-mode", "options": {} }
+    { "package": "github:DaanHoogendoorn/opencode-auto-mode#main", "options": {} }
   ]
 }
 ```
