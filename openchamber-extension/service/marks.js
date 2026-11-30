@@ -17,14 +17,6 @@ const MARKS = {
   deny: { rank: 2, icon: "close-circle", tone: "error", prefix: "Denied" },
 };
 
-// The SDK's ServiceHostError carries a machine-readable code and HTTP status,
-// which is what tells "not approved" from "rate limited" from "host too old".
-function errorText(err) {
-  if (!(err instanceof Error)) return String(err);
-  const { code, status } = /** @type {{ code?: unknown; status?: unknown }} */ (err);
-  return code === undefined ? err.message : `${err.message} [${String(code)}${status ? ` ${String(status)}` : ""}]`;
-}
-
 const truncate = (value, max) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
 
 function describe(review, home) {
@@ -76,9 +68,8 @@ export function createMarkSync(host, { home = homedir(), log = () => {} } = {}) 
         try {
           await host.setMark({ sessionId }, mark);
           applied.set(sessionId, key);
-          log(`mark set for ${sessionId}: ${mark.icon} (${mark.tone})`);
         } catch (err) {
-          log(`setMark failed for ${sessionId}: ${errorText(err)}`);
+          log(`setMark failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
 
@@ -87,9 +78,8 @@ export function createMarkSync(host, { home = homedir(), log = () => {} } = {}) 
         try {
           await host.setMark({ sessionId }, null);
           applied.delete(sessionId);
-          log(`mark cleared for ${sessionId}`);
         } catch (err) {
-          log(`clearing mark failed for ${sessionId}: ${errorText(err)}`);
+          log(`clearing mark failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
     } finally {

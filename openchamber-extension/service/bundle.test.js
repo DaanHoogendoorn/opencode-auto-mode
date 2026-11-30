@@ -66,7 +66,6 @@ beforeEach(async () => {
       OPENCHAMBER_SERVICE_TOKEN: TOKEN,
       OPENCHAMBER_HOST_CALLBACK_URL: `http://127.0.0.1:${hostServer.address().port}`,
       OPENCODE_AUTO_MODE_ACTIVITY_FILE: feed,
-      OPENCODE_AUTO_MODE_EXTENSION_LOG: path.join(dir, "extension.log"),
     },
     stdio: "ignore",
   });
@@ -130,11 +129,5 @@ describe("bundled service (service/main.js)", () => {
     publishActivity({ type: "auto-mode.review.decided", reviewID: "review-1-0", decision: "allow", reason: "ok" }, feed);
     await until(() => hostCalls.some((c) => c.body.input.mark === null));
     assert.deepEqual(hostCalls.at(-1).body.input.target, { sessionId: "ses_9" });
-
-    // The host discards stderr, so the service keeps its own log of what it did.
-    const log = fs.readFileSync(path.join(dir, "extension.log"), "utf8");
-    assert.match(log, /service started on \d+/);
-    assert.match(log, /mark set for ses_9: robot-2 \(info\)/);
-    assert.match(log, /mark cleared for ses_9/);
   });
 });
