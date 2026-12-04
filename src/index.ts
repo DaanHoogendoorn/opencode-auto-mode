@@ -355,11 +355,13 @@ async function reviewWithLLM(
     noteApproval(event.sessionID);
     if (hostAllowed) {
       recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "allow", reason: "kept host approval", at: Date.now() });
+      publishActivity({ type: "auto-mode.review.decided", reviewID, decision: "allow", reason: "kept host approval" });
       return;
     }
     event.effect = "ask";
     event.message = reason;
     recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "ask", reason, at: Date.now() });
+    publishActivity({ type: "auto-mode.review.decided", reviewID, decision: "ask", reason });
     return;
   }
 
@@ -367,6 +369,7 @@ async function reviewWithLLM(
     const backstop = denialBackstop(event.sessionID);
     if (backstop && hostAllowed) {
       recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "allow", reason: "kept host approval", at: Date.now() });
+      publishActivity({ type: "auto-mode.review.decided", reviewID, decision: "allow", reason: "kept host approval" });
       return;
     }
     if (backstop) {
@@ -383,6 +386,7 @@ async function reviewWithLLM(
   noteApproval(event.sessionID);
   if (hostAllowed) {
     recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "allow", reason: "kept host approval", at: Date.now() });
+    publishActivity({ type: "auto-mode.review.decided", reviewID, decision: "allow", reason: "kept host approval" });
     return;
   }
   event.effect = "ask";
@@ -438,6 +442,7 @@ function escalate(
   if (hostAllowed) {
     log.log(`reviewer failed but host already allows — keeping approval: ${failReason}`);
     recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "allow", reason: "kept host approval", at: Date.now() });
+    publishActivity({ type: "auto-mode.review.decided", reviewID, decision: "allow", reason: "kept host approval" });
     return;
   }
   log.log(`escalating to user: ${failReason}`);

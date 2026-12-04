@@ -302,7 +302,7 @@ describe("activity API", () => {
 
   it("publishes a failed event and escalates when the reviewer errors", { timeout: 15_000 }, async () => {
     const run = await start({ inheritConfigRules: false }, { generateFails: true });
-    const event = await run("shell", ["cargo build"]);
+    const event = await run("shell", ["cargo build"], "ask");
     assert.equal(event.effect, "ask");
     assert.equal(types().at(-1), "auto-mode.review.failed");
     assert.equal(types().includes("auto-mode.review.decided"), false);
@@ -319,7 +319,7 @@ describe("activity API", () => {
 
   it("reports the denial backstop as an ask decision", async () => {
     const run = await start({ inheritConfigRules: false }, { reviewerText: "DENY: nope" });
-    for (let i = 0; i < 5; i++) await run("shell", [`cargo build ${i}`], "allow", "ses_backstop");
+    for (let i = 0; i < 5; i++) await run("shell", [`cargo build ${i}`], "ask", "ses_backstop");
     const asks = activityEvents.filter(
       (e) => e.type === "auto-mode.review.decided" && e.decision === "ask" && /backstop/.test(e.reason),
     );
