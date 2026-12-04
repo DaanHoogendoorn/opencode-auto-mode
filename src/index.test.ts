@@ -164,6 +164,18 @@ describe("config rule inheritance", () => {
     assert.equal(event.effect, "deny");
   });
 
+  it("a scope-only DENY ('user asked for a plan') becomes ask instead of blocking", async () => {
+    const run = await start({}, { reviewerText: "DENY: The user only asked for a plan, so this write was never authorized." });
+    const event = await run("shell", ["cargo build"], "ask");
+    assert.equal(event.effect, "ask");
+  });
+
+  it("a scope-only DENY keeps a host allow", async () => {
+    const run = await start({}, { reviewerText: "DENY: The user only asked for a plan, so this write was never authorized." });
+    const event = await run("shell", ["cargo build"], "allow");
+    assert.equal(event.effect, "allow");
+  });
+
   it("a reviewer ASK still prompts when the host asks", async () => {
     const run = await start({}, { reviewerText: "ASK: unsure" });
     const event = await run("shell", ["cargo build"], "ask");

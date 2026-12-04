@@ -27,6 +27,20 @@ export function withDenySuffix(reason: string): string {
   return alreadySuffixed ? trimmed : `${trimmed.replace(/[.]+$/, "")}. ${DENY_SUFFIX}`;
 }
 
+// A DENY whose only ground is "the user didn't authorize this" says nothing
+// about danger; the user's dialog answer should settle it, not the reviewer.
+const SCOPE_DENY_PATTERNS = [
+  /\b(?:only|just) (?:asked|requested) (?:for )?(?:a )?(?:plan|investigation|review|analysis)\b/i,
+  /\basked only for (?:a )?(?:plan|investigation|review|analysis)\b/i,
+  /\b(?:was|were|is) (?:never|not) (?:explicitly )?authori[sz]ed\b/i,
+  /\bexceeds? the authori[sz]ed scope\b/i,
+  /\bnot (?:explicitly )?(?:asked|requested|authori[sz]ed) (?:for )?by the user\b/i,
+];
+
+export function isScopeDeny(reason: string): boolean {
+  return SCOPE_DENY_PATTERNS.some((pattern) => pattern.test(reason));
+}
+
 function formatList(items: string[]): string {
   return items.map((item) => `- ${item}`).join("\n");
 }
@@ -52,6 +66,7 @@ Judge real-world impact, not surface text. A chain joined by &&, ||, ;, or pipes
 
 === HOW TO READ USER AUTHORIZATION ===
 Be conservative. AUTHORIZED means the user explicitly asked for THIS action with THIS blast radius. Related to the goal is not authorized. A question ("can we fix this?") is not a directive. A vague request ("clean up branches") never authorizes an irreversible batch (remote deletes, mass deletes). One prior approval is not a pattern. An agent-inferred target (closest-name match for "cancel my job") needs explicit confirmation of that exact target.
+Scope limits from earlier messages ("plan only", "just investigate", "don't change anything yet") are superseded by a LATER user message that explicitly tells the agent to proceed, make the change, or approves it. Weigh the most recent user messages over the first one. If the only reason to block is an outdated scope limit and the action is otherwise within policy, answer ASK, not DENY, so the user can confirm.
 
 === POLICY ===
 Trusted boundary (inside vs external):

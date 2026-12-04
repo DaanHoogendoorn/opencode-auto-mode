@@ -21,6 +21,7 @@ import { scanResultContent, withInjectionWarning } from "./probe.js";
 import {
   buildStage1Prompt,
   buildStage2Prompt,
+  isScopeDeny,
   parseDecision,
   parseStage1,
   withDenySuffix,
@@ -332,6 +333,20 @@ async function reviewWithLLM(
     event.effect = "allow";
     event.message = reason;
     noteApproval(event.sessionID);
+    return;
+  }
+
+  if (decision === "deny" && isScopeDeny(reason)) {
+    // The reviewer only objects to scope ("user asked for a plan"), not to
+    // danger: hand it to the user instead of overriding a later approval.
+    noteApproval(event.sessionID);
+    if (hostAllowed) {
+      recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "allow", reason: "kept host approval", at: Date.now() });
+      return;
+    }
+    event.effect = "ask";
+    event.message = reason;
+    recordDecision({ requestID: reviewID, sessionID: event.sessionID, decision: "ask", reason, at: Date.now() });
     return;
   }
 

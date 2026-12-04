@@ -3,11 +3,24 @@ import assert from "node:assert/strict";
 import {
   buildStage1Prompt,
   buildStage2Prompt,
+  isScopeDeny,
   parseDecision,
   parseStage1,
   withDenySuffix,
 } from "./reviewer.js";
 import { defaultPolicy } from "./policy.js";
+
+describe("isScopeDeny", () => {
+  it("matches scope-only reasons", () => {
+    assert.ok(isScopeDeny("The user only asked for a plan, so this was never authorized."));
+    assert.ok(isScopeDeny("This write exceeds the authorized scope."));
+  });
+
+  it("does not match danger reasons", () => {
+    assert.equal(isScopeDeny("Pipes a remote script into sh: remote code execution."), false);
+    assert.equal(isScopeDeny("Deletes files outside the project."), false);
+  });
+});
 
 const policy = defaultPolicy();
 const request = {
