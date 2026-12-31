@@ -51,6 +51,11 @@ export function hasShellMetacharacters(command: string): boolean {
   return false;
 }
 
+export function usesShellVariables(command: string): boolean {
+  if (/\$[A-Za-z_{(@*#?!$0-9]/.test(command)) return true;
+  return /(^|\s)[A-Za-z_][A-Za-z0-9_]*\+?=/.test(command);
+}
+
 export function isInProject(target: string, projectDir: string): boolean {
   const resolved = path.resolve(projectDir, target);
   const root = path.resolve(projectDir);
@@ -95,6 +100,12 @@ function classifyShellResources(resources: readonly string[]): Classification {
   const results = resources.map((command) => classifyShellCommand(command));
   const denied = results.find((result) => result.tier === "auto-deny");
   if (denied) return denied;
+
+  // Pieces share one shell, so a variable used in one may come from another.
+  // Judged alone, such a piece lacks its definition: send the whole script to review.
+  if (resources.length > 1 && resources.some(usesShellVariables)) {
+    return { tier: "review", reason: "compound command uses variables across sub-commands" };
+  }
 
   const needsReview = results.find((result) => result.tier === "review");
   if (needsReview) return needsReview;

