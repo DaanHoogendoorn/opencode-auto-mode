@@ -30,6 +30,22 @@ const request = {
   projectDir: "/repo",
 };
 
+describe("split shell scripts", () => {
+  it("labels multiple shell resources as one script with shared variables", () => {
+    const prompt = buildStage1Prompt(
+      { ...request, resources: ["D=$(mktemp -d)", "rm -r $D"] },
+      policy,
+    );
+    assert.match(prompt, /1\. D=\$\(mktemp -d\)/);
+    assert.match(prompt, /2\. rm -r \$D/);
+    assert.match(prompt, /ONE shell script/);
+  });
+
+  it("leaves a single command unlabeled", () => {
+    assert.doesNotMatch(buildStage1Prompt(request, policy), /ONE shell script/);
+  });
+});
+
 describe("parseDecision", () => {
   it("parses explicit verdicts case-insensitively", () => {
     assert.deepEqual(parseDecision("ALLOW: safe read"), { decision: "allow", reason: "safe read" });
